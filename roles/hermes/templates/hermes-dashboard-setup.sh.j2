@@ -89,9 +89,20 @@ echo "HERMES_DASHBOARD_PUBLIC_URL=https://$fqdn" >> "$env_file"
 chown root:root "$env_file"
 chmod 600 "$env_file"
 
-# --- 3. Caddy: HTTPS on the tailnet name, forwarding to the loopback-only dashboard --------------
+# --- 3. Caddy: HTTPS on the tailnet IPs only, forwarding to the loopback-only dashboard ---------
+# The dashboard serves tailnet clients only. Caddy binds the tailscale
+# interface, so the public addresses answer nothing: no port 80 (the
+# tailnet certificate needs no ACME challenge listener) and no public
+# port 443.
+ts_v4="$(tailscale ip -4)"
+ts_v6="$(tailscale ip -6)"
 cat > /etc/caddy/Caddyfile <<EOF
-$fqdn {
+{
+	auto_https disable_redirects
+}
+
+https://$fqdn {
+	bind $ts_v4 $ts_v6
 	reverse_proxy 127.0.0.1:{{ hermes_dashboard_port }}
 }
 EOF
