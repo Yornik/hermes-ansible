@@ -1,0 +1,30 @@
+---
+# Docker Engine from the official repository. Uptime Kuma runs as a
+# container; the box keeps no other Docker workload.
+- name: Add the Docker repository key # noqa: command-instead-of-module
+  # curl pipes the key into gpg; get_url cannot dearmor a key.
+  ansible.builtin.shell: |
+    set -o pipefail -e
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+      | gpg --batch --yes --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
+    chmod o+r /usr/share/keyrings/docker-archive-keyring.gpg
+  args:
+    creates: /usr/share/keyrings/docker-archive-keyring.gpg
+
+- name: Add the Docker apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [arch=amd64 signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+    filename: docker
+    state: present
+
+- name: Install Docker Engine
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+    cache_valid_time: 3600

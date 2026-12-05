@@ -1,0 +1,20 @@
+# Managed by hermes-ansible.
+[Unit]
+Description=Uptime Kuma status page (tailnet only)
+Documentation=https://github.com/louislam/uptime-kuma
+Requires=docker.service
+After=docker.service network-online.target
+
+[Service]
+# The leading dash keeps a stale container from failing the start.
+ExecStartPre=-/usr/bin/docker rm -f uptime-kuma
+ExecStart=/usr/bin/docker run --name uptime-kuma \
+  -p {{ uptime_kuma_bind_ip }}:{{ uptime_kuma_port }}:3001 \
+  -v uptime-kuma:/app/data \
+  louislam/uptime-kuma:{{ uptime_kuma_version }}
+ExecStop=/usr/bin/docker stop uptime-kuma
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
