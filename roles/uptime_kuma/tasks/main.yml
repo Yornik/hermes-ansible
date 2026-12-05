@@ -101,6 +101,7 @@
     --hostname=kuma
     --authkey={{ tailscale_kuma_authkey }}
     --accept-dns=false
+  changed_when: true
   no_log: true
 
 - name: Report a kuma join that waits for a key
