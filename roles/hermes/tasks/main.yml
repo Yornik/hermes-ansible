@@ -22,6 +22,17 @@
     rm -f /tmp/hermes-install.sh
   changed_when: true
 
+# --- Gateway user service ---
+# The unit on disk means the work is done: skip the install entirely.
+# The CLI completes its already-installed path in seconds over a plain
+# ssh session, but it blocks under ansible's no-tty execution context
+# (measured twice on the live box). The guard makes the task a no-op
+# on any configured box.
+- name: Check whether the gateway unit is already installed
+  ansible.builtin.stat:
+    path: "/home/{{ hermes_user }}/.config/systemd/user/hermes-gateway.service"
+  register: hermes_gateway_unit_check
+
 # The gateway as a systemd user service: it survives reboots and logouts.
 # sudo strips the user-session environment. Without XDG_RUNTIME_DIR the
 # systemctl --user child inside `hermes gateway install` dies on the missing
@@ -29,6 +40,7 @@
 # the bus environment inside the shell.
 # Not fatal: without a chat platform configured the gateway just idles.
 - name: Install the gateway as a systemd user service
+  when: not hermes_gateway_unit_check.stat.exists
   ansible.builtin.command: >-
     sudo -u {{ hermes_user }} -H bash -lc
     'export XDG_RUNTIME_DIR=/run/user/$(id -u {{ hermes_user }})
