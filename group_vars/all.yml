@@ -1,0 +1,31 @@
+---
+# Network values come from the netcup SCP panel (Primary IPv4 / IPv6).
+# The installer dialog mangled two of these when they were typed by hand.
+# Keep this file as the single source of truth.
+hermes_interface: ens3
+hermes_iface_mac: "9a:e2:a8:91:52:ea"
+netplan_file: /etc/netplan/00-installer-config.yaml
+
+ipv4_address: 62.83.174.247/22
+ipv4_gateway: 62.83.172.1
+ipv6_address: 2a03:4000:24:1b84::1/64
+ipv6_gateway: "fe80::1"
+
+nameservers:
+  - 46.38.225.230
+  - 46.38.252.230
+  - 2a03:4000:0:1::e1e6
+  - 2a03:4000:8000::fce6
+
+# Hermes
+hermes_user: yornik
+hermes_dashboard_port: 9119
+
+# Tailscale. The auth key comes from the TAILSCALE_AUTHKEY environment
+# variable, or from a vault file that sets tailscale_authkey (README, Secrets).
+# No key at all skips the join; do it by hand:
+#   sudo tailscale up --ssh --hostname=hermes
+# Claiming "hermes" needs the old node removed from the tailnet first, or
+# Tailscale renames this node to hermes-1.
+tailscale_hostname: hermes
+tailscale_authkey: "{{ lookup('ansible.builtin.env', 'TAILSCALE_AUTHKEY') }}"

@@ -69,16 +69,26 @@ The first run on a fresh box changes a lot. Later runs are quiet. `--check --dif
 
 ## Secrets
 
-The Tailscale auth key does not go into git. Two supported flows:
+The Tailscale auth key does not go into git. Two supported flows.
+
+Environment variable, for a one-off join:
 
 ```sh
-# Vault file flow (recommended)
+TAILSCALE_AUTHKEY=tskey-auth-... ansible-playbook playbooks/site.yml
+```
+
+Vault file, for a repeatable run:
+
+```sh
 ansible-vault create group_vars/tailscale-vault.yml
 # inside it:
 # tailscale_authkey: tskey-auth-xxxxx
 ansible-playbook playbooks/site.yml --ask-vault-pass
+```
 
-# Or skip the join entirely and do it by hand:
+With no key the join is skipped. Do it by hand:
+
+```sh
 sudo tailscale up --ssh --hostname=hermes
 ```
 

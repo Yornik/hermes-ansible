@@ -1,0 +1,15 @@
+---
+- name: Recreate zram swap
+  # swapoff frees the device asynchronously: an immediate zramctl reset can
+  # hit "Device or resource busy" (measured on the live box). Retry the
+  # reset briefly before restarting the service.
+  ansible.builtin.shell: |
+    set -o pipefail -e
+    swapoff /dev/zram0 2>/dev/null || true
+    for _ in 1 2 3 4 5; do
+      zramctl -r /dev/zram0 2>/dev/null && break
+      sleep 2
+    done
+    systemctl restart zramswap
+    zramctl | grep -q 'zstd' || { echo "zram did not come back as zstd"; exit 1; }
+  changed_when: true

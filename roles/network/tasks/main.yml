@@ -1,0 +1,27 @@
+---
+# The netplan file is the single most dangerous file on the box: a wrong
+# address or a missing route makes it unreachable. So the write notifies a
+# handler chain that validates, applies, and then proves routing works.
+# A failure fails the run instead of leaving a half-broken box behind.
+- name: Back up the current netplan file
+  ansible.builtin.copy:
+    src: "{{ netplan_file }}"
+    dest: "{{ netplan_file }}.ansible-bak"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Write the netplan file
+  ansible.builtin.template:
+    src: 00-installer-config.yaml.j2
+    dest: "{{ netplan_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  notify:
+    - Validate the netplan file
+    - Apply the netplan file
+    - Wait for SSH to come back
+    - Verify the IPv4 default route
+    - Verify egress

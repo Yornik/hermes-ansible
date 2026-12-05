@@ -1,0 +1,24 @@
+# Managed by hermes-ansible (roles/network). The subiquity file this replaced
+# is kept beside it as 00-installer-config.yaml.ansible-bak.
+# Values come from group_vars/all.yml; the netcup SCP panel is their source.
+network:
+  version: 2
+  ethernets:
+    {{ hermes_interface }}:
+      match:
+        macaddress: {{ hermes_iface_mac }}
+      set-name: {{ hermes_interface }}
+      addresses:
+        - {{ ipv4_address }}
+        - {{ ipv6_address }}
+      routes:
+        - to: default
+          via: {{ ipv4_gateway }}
+        - to: "::/0"
+          via: "{{ ipv6_gateway }}"
+          on-link: true
+      nameservers:
+        addresses:
+{% for ns in nameservers %}
+          - {{ ns }}
+{% endfor %}

@@ -1,0 +1,45 @@
+---
+# Base packages the installers and the box need. Mirrors the hermes-opentofu
+# bootstrap list; zram-tools joins it here.
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - git
+      - gnupg
+      - jq
+      - libatomic1
+      - openssl
+      - tar
+      - zram-tools
+    state: present
+    install_recommends: false
+
+# zram swap: zstd at half of RAM, priority above the installer's swap file.
+# A plain service restart does not re-read /etc/default/zramswap while the
+# old zram0 device still exists, so the handler resets the device first.
+- name: Configure the zram algorithm
+  ansible.builtin.lineinfile:
+    path: /etc/default/zramswap
+    regexp: '^#?\s*ALGO='
+    line: ALGO=zstd
+  notify: Recreate zram swap
+
+- name: Configure the zram size
+  ansible.builtin.lineinfile:
+    path: /etc/default/zramswap
+    regexp: '^#?\s*PERCENT='
+    line: PERCENT=50
+  notify: Recreate zram swap
+
+# unattended-upgrades ships enabled and installs security updates daily, but
+# its Automatic-Reboot default is false: a new kernel would install and then
+# never boot until someone logs in. For an unattended agent box, reboot.
+- name: Let unattended-upgrades reboot when a kernel update needs it
+  ansible.builtin.copy:
+    src: 56unattended-upgrades-reboot
+    dest: /etc/apt/apt.conf.d/56unattended-upgrades-reboot
+    owner: root
+    group: root
+    mode: "0644"

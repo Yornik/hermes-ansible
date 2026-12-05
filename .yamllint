@@ -1,0 +1,20 @@
+---
+extends: default
+rules:
+  line-length:
+    max: 140
+  truthy:
+    # GitHub workflows use the `on:` key by design.
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1
+  # The next three settings are the requirements ansible-lint imposes on
+  # every custom yamllint configuration. Keep them, or remove this file.
+  comments-indentation: false
+  braces:
+    max-spaces-inside: 1
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true
+ignore: |
+  *.j2
