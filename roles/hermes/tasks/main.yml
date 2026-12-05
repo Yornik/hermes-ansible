@@ -50,12 +50,14 @@
   failed_when: false
   changed_when: false
 
+# A skipped install registers no rc. Guard the report so a configured
+# box ends the run clean instead of failing on the missing attribute.
 - name: Report a failed gateway service install
   ansible.builtin.debug:
     msg: >-
       hermes gateway install failed (exit {{ hermes_gateway_install.rc }}).
       Run it by hand as {{ hermes_user }} after you configure a chat platform.
-  when: hermes_gateway_install.rc != 0
+  when: hermes_gateway_install.rc is defined and hermes_gateway_install.rc != 0
 
 - name: Enable linger so the user service survives logout
   ansible.builtin.command: "loginctl enable-linger {{ hermes_user }}"
