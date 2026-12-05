@@ -80,7 +80,7 @@ TAILSCALE_AUTHKEY=tskey-auth-... ansible-playbook playbooks/site.yml
 Vault file, for a repeatable run:
 
 ```sh
-ansible-vault create group_vars/tailscale-vault.yml
+ansible-vault create inventory/group_vars/tailscale-vault.yml
 # inside it:
 # tailscale_authkey: tskey-auth-xxxxx
 ansible-playbook playbooks/site.yml --ask-vault-pass
@@ -116,8 +116,9 @@ Provision a netcup box with the image reinstall in the SCP panel. Then let this 
 
 ```
 inventory/hosts.ini        # the netcup VPS
-group_vars/all.yml         # addresses, routes, resolvers, user
+inventory/group_vars/all.yml  # addresses, routes, resolvers, user
 playbooks/site.yml         # everything, in order
+scripts/migrate-from-aws.sh # one-time state move, see docs
 roles/                     # common, network, ssh_hardening, tailscale, hermes
 docs/migration-from-aws.md # one-time state move from the old box
 ```
