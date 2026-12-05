@@ -32,5 +32,5 @@ tailscale_authkey: "{{ lookup('ansible.builtin.env', 'TAILSCALE_AUTHKEY') }}"
 
 # Uptime Kuma: the external prober for the cluster's public domains.
 # The version is pinned. Bump it on purpose.
-uptime_kuma_version: "1.23.13"
+uptime_kuma_version: "2.5.13"
 uptime_kuma_port: 3001
