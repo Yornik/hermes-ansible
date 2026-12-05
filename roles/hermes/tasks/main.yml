@@ -118,3 +118,34 @@
     fi
   register: hermes_dash_setup
   changed_when: "'Dashboard:' in hermes_dash_setup.stdout"
+
+# --- Health check: the verdict step ---
+# `hermes doctor` exits 0 even when it finds issues, so the run stays
+# green on purpose: an unconfigured box is the expected state before the
+# one-time move of ~/.hermes from the old box (docs/migration-from-aws.md).
+- name: Run the Hermes health check
+  ansible.builtin.command: >-
+    sudo -u {{ hermes_user }} -H bash -lc
+    'export XDG_RUNTIME_DIR=/run/user/$(id -u {{ hermes_user }})
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u {{ hermes_user }})/bus;
+    hermes doctor'
+  register: hermes_doctor_result
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Report the health check summary
+  ansible.builtin.debug:
+    msg: "{{ hermes_doctor_result.stdout_lines[-15:] }}"
+
+- name: Remember whether the box still needs setup
+  ansible.builtin.set_fact:
+    hermes_needs_setup: "{{ 'hermes setup' in hermes_doctor_result.stdout }}"
+
+- name: Say whether setup is needed
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'This box still needs configuration. Run hermes setup on it, or
+      move the state from the old box: docs/migration-from-aws.md.'
+      if hermes_needs_setup | bool else
+      'Hermes reports no setup work left.' }}
