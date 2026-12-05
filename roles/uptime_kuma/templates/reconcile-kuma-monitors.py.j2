@@ -125,7 +125,7 @@ def main():
                     auto_ids[mon.get("name", "").lower()] = mon.get("id")
                     break
 
-        tags = kuma.call("getTagList") or []
+        tags = (kuma.call("getTags") or {}).get("tags", [])
         tag_id = next((t.get("id") for t in tags if t.get("name") == TAG_NAME), None)
         if tag_id is None:
             created = kuma.call("addTag", {"name": TAG_NAME, "color": "#0396ff"})
@@ -135,9 +135,16 @@ def main():
         for domain in desired:
             if domain in auto_ids:
                 continue
-            resp = kuma.call("add", {"type": "http", "name": domain,
-                                     "url": f"https://{domain}/",
-                                     "interval": 60})
+            resp = kuma.call("add", {
+                "type": "http", "name": domain,
+                "url": f"https://{domain}/",
+                "interval": 60, "retryInterval": 60,
+                "resendInterval": 0, "maxretries": 1,
+                "notificationIDList": [],
+                "accepted_statuscodes": ["200-299"],
+                "upsideDown": False, "method": "GET", "conditions": [],
+                "httpBodyEncoding": "json", "maxredirects": 10,
+                "ignoreTls": False, "expiryNotification": True})
             mon_id = resp.get("monitorID") if isinstance(resp, dict) else None
             if mon_id is None:
                 print(f"add failed for {domain}: {resp}", file=sys.stderr)

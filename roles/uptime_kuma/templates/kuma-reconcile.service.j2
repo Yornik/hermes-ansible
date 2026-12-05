@@ -8,4 +8,8 @@ Type=oneshot
 EnvironmentFile=/etc/uptime-kuma/reconcile.env
 Environment=KUMA_URL=http://127.0.0.1:{{ uptime_kuma_port }}
 Environment=KUBECTL_CONTEXT={{ uptime_kuma_kube_context }}
-ExecStart=/usr/local/sbin/reconcile-kuma-monitors
+# The service runs as root, so kubectl finds no config in /root. The
+# kubeconfig of the box user holds the persistent context.
+Environment=KUBECONFIG=/home/{{ hermes_user }}/.kube/config
+# The script needs the venv: the system python has no python-socketio.
+ExecStart=/opt/uptime-kuma-reconcile/bin/python /usr/local/sbin/reconcile-kuma-monitors
