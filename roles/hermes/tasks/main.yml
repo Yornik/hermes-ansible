@@ -63,33 +63,7 @@
   ansible.builtin.command: "loginctl enable-linger {{ hermes_user }}"
   changed_when: false
 
-# --- Dashboard: Caddy, the systemd unit, and the setup helper ---
-- name: Add the Caddy repo key # noqa: command-instead-of-module
-  # curl pipes the key into gpg; get_url cannot dearmor a key.
-  ansible.builtin.shell: |
-    set -o pipefail -e
-    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
-      | gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-    chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-  args:
-    creates: /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-
-- name: Add the Caddy apt repo
-  ansible.builtin.get_url:
-    url: https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt
-    dest: /etc/apt/sources.list.d/caddy-stable.list
-    owner: root
-    group: root
-    mode: "0644"
-  register: hermes_caddy_repo
-
-- name: Install caddy
-  ansible.builtin.apt:
-    name: caddy
-    state: present
-    update_cache: "{{ hermes_caddy_repo is changed }}"
-    cache_valid_time: 3600
-
+# --- Dashboard: the systemd unit, the setup helper, tailscale serve ---
 - name: Install the dashboard systemd unit
   ansible.builtin.template:
     src: hermes-dashboard.service.j2
@@ -132,6 +106,34 @@
     fi
   register: hermes_dash_setup
   changed_when: "'Dashboard:' in hermes_dash_setup.stdout"
+
+# --- Caddy retirement ---
+# tailscale serve publishes the dashboard now, so caddy leaves the box.
+# These tasks run after the serve step: the dashboard never loses its
+# door.
+- name: Remove caddy
+  ansible.builtin.apt:
+    name: caddy
+    state: absent
+
+- name: Remove the caddy repo, keyring and config directory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/sources.list.d/caddy-stable.list
+    - /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    - /etc/caddy
+
+- name: Remove the caddy certificate permission from tailscaled
+  # The old setup let caddy fetch certificates from tailscaled. serve
+  # needs no such permission. lineinfile is a no-op when the line is
+  # already gone.
+  ansible.builtin.lineinfile:
+    path: /etc/default/tailscaled
+    line: TS_PERMIT_CERT_UID=caddy
+    state: absent
+  notify: Restart tailscaled
 
 # --- Health check: the verdict step ---
 # `hermes doctor` exits 0 even when it finds issues, so the run stays

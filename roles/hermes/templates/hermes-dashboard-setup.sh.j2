@@ -6,9 +6,10 @@
 #     sudo hermes-dashboard-setup
 #
 # What it does:
-#   1. lets Caddy fetch the TLS certificate for the tailnet name from the local tailscaled
+#   1. makes tailscaled serve the dashboard at the tailnet name:
+#      `tailscale serve` terminates TLS and renews the certificate
 #   2. creates the dashboard login (user "admin", random password) the first time
-#   3. points Hermes at its public URL, writes the Caddyfile, starts the dashboard and Caddy
+#   3. points Hermes at its public URL and starts the dashboard
 #
 # The tailnet name matters because Hermes validates the Host header of every request against the
 # public URL declared here.
@@ -49,24 +50,9 @@ case "$fqdn" in
 Enable MagicDNS and HTTPS certificates on the DNS page of the Tailscale admin console, then run this script again." ;;
 esac
 
-command -v caddy >/dev/null || die "caddy is not installed (the hermes role did not finish?). Run the playbook again."
 sudo -u {{ hermes_user }} -H bash -lc 'command -v hermes' >/dev/null || die "hermes is not installed for the {{ hermes_user }} user. Run the playbook again."
 
-# --- 1. let Caddy (user "caddy") get the certificate from tailscaled ---------------------------
-if ! grep -qs '^TS_PERMIT_CERT_UID=caddy$' /etc/default/tailscaled; then
-  sed -i '/^TS_PERMIT_CERT_UID=/d' /etc/default/tailscaled
-  echo 'TS_PERMIT_CERT_UID=caddy' >> /etc/default/tailscaled
-  systemctl restart tailscaled
-  if [ "$unattended" -eq 0 ]; then
-    for _ in $(seq 1 30); do
-      [ "$(backend_state)" = "Running" ] && break
-      sleep 1
-    done
-    [ "$(backend_state)" = "Running" ] || die "tailscaled did not come back up after the restart"
-  fi
-fi
-
-# --- 2. dashboard login + public URL -------------------------------------------------------------
+# --- 1. dashboard login + public URL -------------------------------------------------------------
 env_dir=/etc/hermes-dashboard
 env_file="$env_dir/dashboard.env"
 install -d -m 0755 "$env_dir"
@@ -89,32 +75,19 @@ echo "HERMES_DASHBOARD_PUBLIC_URL=https://$fqdn" >> "$env_file"
 chown root:root "$env_file"
 chmod 600 "$env_file"
 
-# --- 3. Caddy: HTTPS on the tailnet IPs only, forwarding to the loopback-only dashboard ---------
-# The dashboard serves tailnet clients only. Caddy binds the tailscale
-# interface, so the public addresses answer nothing: no port 80 (the
-# tailnet certificate needs no ACME challenge listener) and no public
-# port 443.
-ts_v4="$(tailscale ip -4)"
-ts_v6="$(tailscale ip -6)"
-cat > /etc/caddy/Caddyfile <<EOF
-{
-	auto_https disable_redirects
-}
+# --- 2. tailscale serve: TLS for the tailnet name, forwarding to the loopback dashboard ---------
+# The serve config persists in the state of tailscaled and survives
+# reboots. The command is safe to repeat: it converges the config.
+# tailscaled terminates TLS for https://<tailnet name> and renews the
+# certificate by itself. No reverse proxy sits in the path.
+if ! tailscale serve --bg "http://127.0.0.1:{{ hermes_dashboard_port }}" >/dev/null 2>&1; then
+  die "tailscale serve failed. Check: journalctl -u tailscaled -n 50"
+fi
 
-https://$fqdn {
-	bind $ts_v4 $ts_v6
-	reverse_proxy 127.0.0.1:{{ hermes_dashboard_port }}
-}
-EOF
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 \
-  || die "the generated Caddyfile is invalid; run: caddy validate --config /etc/caddy/Caddyfile"
-
-# --- 4. start everything -------------------------------------------------------------------------
+# --- 3. start the dashboard -----------------------------------------------------------------------
 systemctl daemon-reload
 systemctl enable hermes-dashboard.service >/dev/null 2>&1
 systemctl restart hermes-dashboard.service
-systemctl enable caddy >/dev/null 2>&1
-systemctl restart caddy
 sleep 3
 
 echo
@@ -123,14 +96,9 @@ if systemctl is-active --quiet hermes-dashboard.service; then
 else
   echo "hermes-dashboard.service: NOT running. Check: journalctl -u hermes-dashboard -n 50" >&2
 fi
-if systemctl is-active --quiet caddy; then
-  echo "caddy.service:            running"
-else
-  echo "caddy.service:            NOT running. Check: journalctl -u caddy -n 50" >&2
-fi
 
 echo
-echo "Dashboard:  https://$fqdn   (only reachable from devices on your tailnet)"
+echo "Dashboard:  https://$fqdn   (only reachable from devices on your tailnet; served by tailscale)"
 if [ "$unattended" -eq 1 ]; then
   echo "            It answers once this node joins the tailnet as that name:"
   echo "            sudo tailscale up --ssh --hostname=${fqdn%%.*}"
