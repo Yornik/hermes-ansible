@@ -23,9 +23,17 @@
   changed_when: true
 
 # The gateway as a systemd user service: it survives reboots and logouts.
+# sudo strips the user-session environment. Without XDG_RUNTIME_DIR the
+# systemctl --user child inside `hermes gateway install` dies on the missing
+# user bus, and the CLI waits on its dead child forever (measured). Export
+# the bus environment inside the shell.
 # Not fatal: without a chat platform configured the gateway just idles.
 - name: Install the gateway as a systemd user service
-  ansible.builtin.command: "sudo -u {{ hermes_user }} -H bash -lc 'hermes gateway install'"
+  ansible.builtin.command: >-
+    sudo -u {{ hermes_user }} -H bash -lc
+    'export XDG_RUNTIME_DIR=/run/user/$(id -u {{ hermes_user }})
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u {{ hermes_user }})/bus;
+    hermes gateway install'
   register: hermes_gateway_install
   failed_when: false
   changed_when: false
