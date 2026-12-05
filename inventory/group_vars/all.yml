@@ -34,3 +34,6 @@ tailscale_authkey: "{{ lookup('ansible.builtin.env', 'TAILSCALE_AUTHKEY') }}"
 # The version is pinned. Bump it on purpose.
 uptime_kuma_version: "2.5.13"
 uptime_kuma_port: 3001
+uptime_kuma_socketio_version: "5.19.0"
+# The persistent context: the Omni-login context expires.
+uptime_kuma_kube_context: sharkshere-persistent
