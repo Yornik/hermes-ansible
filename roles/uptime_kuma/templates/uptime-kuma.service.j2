@@ -9,7 +9,7 @@ After=docker.service network-online.target
 # The leading dash keeps a stale container from failing the start.
 ExecStartPre=-/usr/bin/docker rm -f uptime-kuma
 ExecStart=/usr/bin/docker run --name uptime-kuma \
-  -p {{ uptime_kuma_bind_ip }}:{{ uptime_kuma_port }}:3001 \
+  -p 127.0.0.1:{{ uptime_kuma_port }}:3001 \
   -v uptime-kuma:/app/data \
   louislam/uptime-kuma:{{ uptime_kuma_version }}
 ExecStop=/usr/bin/docker stop uptime-kuma
