@@ -1,0 +1,21 @@
+# Managed by hermes-ansible.
+[Unit]
+Description=Tailscale daemon of the kuma identity (userspace, serve only)
+Documentation=https://tailscale.com/docs/reference/tailscale-cli/serve
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# A second tailscaled holds the name kuma and terminates TLS for
+# https://kuma.hedgehog-wage.ts.net. Userspace mode needs no TUN
+# device: the identity runs `tailscale serve` and nothing else.
+RuntimeDirectory=tailscale-kuma
+ExecStart=/usr/bin/tailscaled \
+  --tun=userspace-networking \
+  --socket=/run/tailscale-kuma/tailscaled.sock \
+  --statedir=/var/lib/tailscale-kuma
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

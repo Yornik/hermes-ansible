@@ -1,19 +1,17 @@
 ---
 # Uptime Kuma watches the public domains of the cluster from outside
 # (gap G18 in sharkshere-gitops docs/tech/monitoring.md). The container
-# publishes one port on the tailscale interface only. The status page
-# stays unreachable from the public internet.
-# The role needs a joined tailnet. It fails loudly without one.
-- name: Read the tailscale address of this node
+# binds loopback only: `tailscale serve` on the kuma identity publishes
+# it at https://kuma.hedgehog-wage.ts.net, and no interface carries the
+# port. The public internet cannot reach it.
+# The role needs the joined tailnet of the primary identity. It fails
+# loudly without one.
+- name: Read the tailscale state of the primary identity
   ansible.builtin.command: tailscale ip -4
   register: uptime_kuma_ts_ip
   changed_when: false
   failed_when: uptime_kuma_ts_ip.stdout | length == 0
   check_mode: false
-
-- name: Remember the tailscale address
-  ansible.builtin.set_fact:
-    uptime_kuma_bind_ip: "{{ uptime_kuma_ts_ip.stdout }}"
 
 - name: Check whether the Uptime Kuma image is present # noqa: command-instead-of-module
   # ansible-core ships no docker module; the pull below runs only when
@@ -50,6 +48,81 @@
     state: started
     enabled: true
     daemon_reload: true
+
+# --- The kuma identity ---
+# A second tailscaled holds the name kuma.hedgehog-wage.ts.net. It runs
+# in userspace mode: no interface, no route, no TUN device. It exists
+# to run `tailscale serve`, which terminates TLS for the kuma name and
+# renews the certificate by itself.
+- name: Create the state directory of the kuma identity
+  ansible.builtin.file:
+    path: /var/lib/tailscale-kuma
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install the kuma tailscaled unit
+  ansible.builtin.template:
+    src: kuma-tailscaled.service.j2
+    dest: /etc/systemd/system/kuma-tailscaled.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart kuma-tailscaled
+
+- name: Enable and start the kuma identity
+  ansible.builtin.systemd:
+    name: kuma-tailscaled
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Read the join state of the kuma identity # noqa: command-instead-of-module
+  ansible.builtin.command: >-
+    tailscale --socket=/run/tailscale-kuma/tailscaled.sock
+    status --json
+  register: uptime_kuma_join_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Join the kuma identity to the tailnet # noqa: command-instead-of-module
+  # The join needs an auth key. Pass TAILSCALE_KUMA_AUTHKEY in the
+  # environment; an interactive `tailscale up` on the box works too.
+  # The Tailnet Lock needs the new device signed by hand after the
+  # join: `tailscale lock sign nodekey:<key>`.
+  when: >-
+    (uptime_kuma_join_state.stdout | from_json).BackendState
+    | default('') != 'Running'
+    and tailscale_kuma_authkey | length > 0
+  ansible.builtin.command: >-
+    tailscale --socket=/run/tailscale-kuma/tailscaled.sock up
+    --hostname=kuma
+    --authkey={{ tailscale_kuma_authkey }}
+    --accept-dns=false
+  changed_when: true
+  no_log: true
+
+- name: Report a kuma join that waits for a key
+  when: >-
+    (uptime_kuma_join_state.stdout | from_json).BackendState
+    | default('') != 'Running'
+    and tailscale_kuma_authkey | length == 0
+  ansible.builtin.debug:
+    msg: >-
+      The kuma identity is not joined. Run it by hand:
+      sudo tailscale --socket=/run/tailscale-kuma/tailscaled.sock up
+      --hostname=kuma. Then sign the device with the Tailnet Lock key.
+
+- name: Serve the kuma port on the kuma identity # noqa: command-instead-of-module
+  # The serve config persists in the state of tailscaled and survives
+  # reboots. The command is safe to repeat: it converges the config.
+  when: (uptime_kuma_join_state.stdout | from_json).BackendState | default('') == 'Running'
+  ansible.builtin.command: >-
+    tailscale --socket=/run/tailscale-kuma/tailscaled.sock serve
+    --bg http://127.0.0.1:{{ uptime_kuma_port }}
+  changed_when: false
 
 # --- Declarative monitors ---
 # A timer reconciles the Kuma monitor list with the public domains of

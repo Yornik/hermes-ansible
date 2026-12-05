@@ -37,3 +37,8 @@ uptime_kuma_port: 3001
 uptime_kuma_socketio_version: "5.19.0"
 # The persistent context: the Omni-login context expires.
 uptime_kuma_kube_context: sharkshere-persistent
+
+# The kuma identity: a second tailscaled that holds the kuma name and
+# serves https://kuma.hedgehog-wage.ts.net. The join needs its own auth
+# key, or run the up command by hand on the box.
+tailscale_kuma_authkey: "{{ lookup('ansible.builtin.env', 'TAILSCALE_KUMA_AUTHKEY') }}"

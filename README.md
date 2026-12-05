@@ -33,8 +33,8 @@ Configuration is a different story. Every manual step from the netcup install no
 | **Compressed swap in RAM** | `zram-tools` with zstd at 50% of RAM, priority above the installer's swap file. An 8 GB box gets 3.6 GB of swap that never touches the disk. |
 | **Tailscale, joined or ready** | Installed from the official repo. Joined at run time when you pass an auth key; otherwise installed and waiting for one `tailscale up`. |
 | **Hermes Agent + gateway service** | Official installer, non-interactive, for the configured user. The gateway runs as a systemd user service with lingering enabled, so it survives reboots and logouts. |
-| **Dashboard on your tailnet** | Caddy publishes the built-in web dashboard on the node's `ts.net` name over HTTPS, behind the Hermes login. The cert comes from the local tailscaled. No public inbound port opens for it. |
-| **Uptime Kuma on your tailnet** | Docker runs the status page. The container publishes its port on the tailscale interface only. It watches the public domains of the cluster from outside the cluster. |
+| **Dashboard on your tailnet** | `tailscale serve` publishes the built-in web dashboard on the node's `ts.net` name over HTTPS, behind the Hermes login. Tailscale terminates TLS and renews the certificate by itself. No reverse proxy runs on the box, and no public inbound port opens. |
+| **Uptime Kuma on your tailnet** | Docker runs the status page on loopback only. A second tailscale identity serves it at `https://kuma.hedgehog-wage.ts.net`. Tailscale terminates TLS and renews the certificate by itself. It watches the public domains of the cluster from outside the cluster. |
 
 ## Roles
 
@@ -44,9 +44,9 @@ Configuration is a different story. Every manual step from the netcup install no
 | `network` | Static netplan for the box, validated, applied and ping-verified |
 | `ssh_hardening` | Password and keyboard-interactive login off; pubkey only |
 | `tailscale` | Official apt repo, package, optional join with an auth key |
-| `hermes` | Hermes install, gateway user service, linger, dashboard, Caddy |
+| `hermes` | Hermes install, gateway user service, linger, dashboard, tailscale serve |
 | `docker` | Docker Engine from the official repository |
-| `uptime_kuma` | Uptime Kuma container; the port binds the tailscale interface only |
+| `uptime_kuma` | Uptime Kuma container on loopback; the kuma tailscale identity serves it over TLS |
 
 ## Prerequisites
 
