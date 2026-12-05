@@ -9,8 +9,9 @@ Wants=network-online.target
 # A second tailscaled holds the name kuma and terminates TLS for
 # https://kuma.hedgehog-wage.ts.net. Userspace mode needs no TUN
 # device: the identity runs `tailscale serve` and nothing else.
+# Ubuntu packages the daemon in /usr/sbin, not /usr/bin.
 RuntimeDirectory=tailscale-kuma
-ExecStart=/usr/bin/tailscaled \
+ExecStart=/usr/sbin/tailscaled \
   --tun=userspace-networking \
   --socket=/run/tailscale-kuma/tailscaled.sock \
   --statedir=/var/lib/tailscale-kuma
