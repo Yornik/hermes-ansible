@@ -1,0 +1,4 @@
+// Managed by hermes-ansible. Reboot when an unattended upgrade requires it
+// (kernels especially). See also: /var/run/reboot-required.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";

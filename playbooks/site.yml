@@ -1,0 +1,9 @@
+---
+- name: Configure the Hermes box
+  hosts: hermes
+  roles:
+    - common
+    - network
+    - ssh_hardening
+    - tailscale
+    - hermes

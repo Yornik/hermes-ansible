@@ -1,0 +1,100 @@
+# Continuous integration. `ci-ok` at the bottom is the single required
+# status check: it passes only when every other job succeeded or was
+# skipped, so jobs can be added here without touching branch protection.
+#
+# Actions are pinned to a full commit SHA (comment: the release they came
+# from). The lint tools install from PyPI unpinned on purpose; pin them
+# when a Renovate config lands.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ansible-lint:
+    name: ansible-lint
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install ansible-lint
+        run: pipx install ansible-lint
+      - name: Run ansible-lint
+        run: ansible-lint
+
+  yamllint:
+    name: yamllint
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install yamllint
+        run: pipx install yamllint
+      - name: Run yamllint
+        run: yamllint .
+
+  syntax-check:
+    name: syntax-check
+    # Parses the playbooks and roles without touching any host.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install ansible-core
+        run: pipx install ansible-core
+      - name: Parse the playbook set
+        run: ansible-playbook --syntax-check -i inventory/hosts.ini playbooks/site.yml
+
+  workflows:
+    name: workflows
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The image bundles shellcheck, so `run:` scripts are checked too.
+      # Renovate updates the tag and the digest together.
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        with:
+          args: -color
+      - name: zizmor
+        uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        with:
+          version: 1.31.1
+          advanced-security: false
+          annotations: true
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [ansible-lint, yamllint, syntax-check, workflows]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Every job succeeded or was skipped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS" >/dev/null

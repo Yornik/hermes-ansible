@@ -1,0 +1,49 @@
+---
+# The netplan file is the single most dangerous file on the box: a wrong
+# address or a missing route makes it unreachable. So: write it from the
+# variables, validate it, apply it, then PROVE routing works. A failure here
+# fails the run instead of leaving a half-broken box behind.
+- name: Back up the current netplan file
+  ansible.builtin.copy:
+    src: "{{ netplan_file }}"
+    dest: "{{ netplan_file }}.ansible-bak"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Write the netplan file
+  ansible.builtin.template:
+    src: 00-installer-config.yaml.j2
+    dest: "{{ netplan_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  register: netplan_result
+
+- name: Validate the netplan file
+  ansible.builtin.command: netplan generate
+  changed_when: false
+  when: netplan_result is changed
+
+- name: Apply the netplan file
+  ansible.builtin.command: netplan apply
+  when: netplan_result is changed
+
+- name: Wait for SSH to come back after the apply
+  ansible.builtin.wait_for_connection:
+    delay: 3
+    timeout: 60
+  when: netplan_result is changed
+
+- name: Verify the IPv4 default route
+  ansible.builtin.command: ip route show default
+  register: route_check
+  changed_when: false
+  failed_when: ipv4_gateway not in route_check.stdout
+
+- name: Verify egress
+  ansible.builtin.command: ping -c2 -W4 1.1.1.1
+  register: ping_check
+  changed_when: false
+  failed_when: "'0% packet loss' not in ping_check.stdout"

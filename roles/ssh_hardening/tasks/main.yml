@@ -1,0 +1,14 @@
+---
+# Public-key only. The drop-in wins over any cloud-init file: sshd takes the
+# first value it meets, and sshd_config.d includes sort before the main file.
+- name: Refuse password and keyboard-interactive login
+  ansible.builtin.copy:
+    content: |
+      # Managed by hermes-ansible. Public keys only.
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+    dest: /etc/ssh/sshd_config.d/10-no-password.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Validate sshd config and reload

@@ -1,0 +1,8 @@
+---
+- name: Recreate zram swap
+  ansible.builtin.shell: |
+    swapoff /dev/zram0 2>/dev/null || true
+    zramctl -r /dev/zram0 2>/dev/null || true
+    systemctl restart zramswap
+    zramctl | grep -q 'zstd' || { echo "zram did not come back as zstd"; exit 1; }
+  changed_when: true

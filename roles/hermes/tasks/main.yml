@@ -1,0 +1,100 @@
+---
+# Hermes Agent for the configured user. The official installer works under
+# $HOME, so it must not run as root. Non-interactive: installed, NOT
+# configured; the chat platform choice happens later (dashboard or CLI).
+- name: Check whether the hermes launcher exists
+  ansible.builtin.command: "sudo -u {{ hermes_user }} -H bash -lc 'command -v hermes'"
+  register: hermes_bin
+  failed_when: false
+  changed_when: false
+
+- name: Install Hermes Agent
+  when: hermes_bin.rc != 0
+  ansible.builtin.shell: |
+    set -e
+    curl -fsSL https://hermes-agent.nousresearch.com/install.sh -o /tmp/hermes-install.sh
+    chmod 755 /tmp/hermes-install.sh
+    sudo -u {{ hermes_user }} -H bash /tmp/hermes-install.sh --non-interactive
+    rm -f /tmp/hermes-install.sh
+
+# The gateway as a systemd user service: it survives reboots and logouts.
+# Not fatal: without a chat platform configured the gateway just idles.
+- name: Install the gateway as a systemd user service
+  ansible.builtin.command: "sudo -u {{ hermes_user }} -H bash -lc 'hermes gateway install'"
+  register: gateway_install
+  failed_when: false
+  changed_when: false
+
+- name: Report a failed gateway service install
+  ansible.builtin.debug:
+    msg: "hermes gateway install failed. Run it by hand as {{ hermes_user }} after you configure a chat platform."
+  when: gateway_install.rc != 0
+
+- name: Enable linger so the user service survives logout
+  ansible.builtin.command: "loginctl enable-linger {{ hermes_user }}"
+  changed_when: false
+
+# --- Dashboard: Caddy, the systemd unit, and the setup helper ---
+- name: Add the Caddy repo key
+  ansible.builtin.shell: |
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  args:
+    creates: /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+
+- name: Add the Caddy apt repo
+  ansible.builtin.get_url:
+    url: https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt
+    dest: /etc/apt/sources.list.d/caddy-stable.list
+    owner: root
+    group: root
+    mode: "0644"
+  register: caddy_repo
+
+- name: Install caddy
+  ansible.builtin.apt:
+    name: caddy
+    state: present
+    update_cache: "{{ caddy_repo is changed }}"
+    cache_valid_time: 3600
+
+- name: Install the dashboard systemd unit
+  ansible.builtin.template:
+    src: hermes-dashboard.service.j2
+    dest: /etc/systemd/system/hermes-dashboard.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: dashboard_unit
+  notify: Reload systemd
+
+- name: Install the hermes-dashboard-setup helper
+  ansible.builtin.template:
+    src: hermes-dashboard-setup.sh.j2
+    dest: /usr/local/sbin/hermes-dashboard-setup
+    owner: root
+    group: root
+    mode: "0755"
+  register: dashboard_helper
+
+- name: Check whether the dashboard is running
+  ansible.builtin.command: systemctl is-active hermes-dashboard.service
+  register: dashboard_active
+  failed_when: false
+  changed_when: false
+
+# The helper wires the Caddyfile, the ts.net certificate and the dashboard
+# login. Safe to repeat. It needs the node joined to the tailnet; when it is
+# not, the task says so and does nothing.
+- name: Wire the dashboard
+  when: (dashboard_unit is changed) or (dashboard_helper is changed) or dashboard_active.rc != 0
+  ansible.builtin.shell: |
+    set -e
+    state=$(tailscale status --json | jq -r '.BackendState // empty')
+    if [ "$state" = "Running" ]; then
+      /usr/local/sbin/hermes-dashboard-setup
+    else
+      echo "Tailscale is not joined (state '$state'); the dashboard waits. Join, then run: sudo /usr/local/sbin/hermes-dashboard-setup" >&2
+    fi
+  register: dash_setup
+  changed_when: "'Dashboard:' in dash_setup.stdout"

@@ -1,0 +1,12 @@
+---
+extends: default
+rules:
+  line-length:
+    max: 140
+  truthy:
+    # GitHub workflows use the `on:` key by design.
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1
+ignore: |
+  *.j2
