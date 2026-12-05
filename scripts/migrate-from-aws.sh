@@ -23,12 +23,12 @@ step() { echo; echo "== $* =="; }
 step "pre-flight"
 ssh -o BatchMode=yes "$OLD_BOX" true
 ssh -o BatchMode=yes "$NEW_BOX" true
-ssh -o BatchMode=yes "$NEW_BOX" 'command -v hermes >/dev/null' \
+ssh -o BatchMode=yes "$NEW_BOX" 'bash -lc "command -v hermes" >/dev/null' \
   || { echo "hermes is not on the new box. Run the playbook first." >&2; exit 1; }
 
 step "stop the old gateway: state.db must be consistent first"
 if [ "$DRYRUN" -eq 0 ]; then
-  ssh "$OLD_BOX" 'systemctl --user stop hermes-gateway || true'
+  ssh "$OLD_BOX" 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user stop hermes-gateway || true'
 fi
 
 step "core state: ~/.hermes"
@@ -70,8 +70,8 @@ rsync -aAX "${RSYNC_DRY[@]}" "$OLD_BOX:claude-memory-2026-11-18/" "$NEW_BOX:clau
 
 step "start the new gateway"
 if [ "$DRYRUN" -eq 0 ]; then
-  ssh "$NEW_BOX" 'systemctl --user daemon-reload && systemctl --user enable --now hermes-gateway'
-  ssh "$NEW_BOX" 'systemctl --user is-active hermes-gateway >/dev/null && echo "gateway is up"'
+  ssh "$NEW_BOX" 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user daemon-reload && XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user enable --now hermes-gateway'
+  ssh "$NEW_BOX" 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active hermes-gateway >/dev/null && echo "gateway is up"'
 fi
 
 echo
