@@ -7,6 +7,9 @@
   register: hermes_launcher_check
   failed_when: false
   changed_when: false
+  # Read-only query: run it even under --check, or the next task's
+  # when-clause reads an unregistered variable and fails the dry run.
+  check_mode: false
 
 - name: Install Hermes Agent # noqa: command-instead-of-module
   # curl is the right tool here: the task downloads and runs the official installer.
