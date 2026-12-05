@@ -7,7 +7,7 @@
 #   scripts/migrate-from-aws.sh             do the move
 set -euo pipefail
 
-OLD_BOX="${OLD_BOX:-ubuntu@100.126.205.11}"
+OLD_BOX="${OLD_BOX:-ubuntu@18.159.196.136}"
 NEW_BOX="${NEW_BOX:-yornik@62.83.174.247}"
 
 DRYRUN=0
