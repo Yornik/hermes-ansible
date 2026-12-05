@@ -86,10 +86,28 @@ jobs:
           advanced-security: false
           annotations: true
 
+  scripts:
+    name: scripts
+    # Syntax check for the shell scripts. The actionlint image checks
+    # workflow run-blocks only, so repo scripts get their own gate here.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: bash -n every script
+        run: |
+          for f in scripts/*.sh; do
+            echo "checking $f"
+            bash -n "$f"
+          done
+
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [ansible-lint, yamllint, syntax-check, workflows]
+    needs: [ansible-lint, yamllint, syntax-check, workflows, scripts]
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
