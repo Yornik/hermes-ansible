@@ -1,0 +1,7 @@
+.ansible/
+*.retry
+__pycache__/
+*.pyc
+secrets.yml
+group_vars/*vault.yml
+.vault-pass
