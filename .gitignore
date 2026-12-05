@@ -3,5 +3,5 @@
 __pycache__/
 *.pyc
 secrets.yml
-group_vars/*vault.yml
+inventory/group_vars/*vault.yml
 .vault-pass

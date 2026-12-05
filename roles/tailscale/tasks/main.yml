@@ -28,6 +28,9 @@
   register: tailscale_status
   changed_when: false
   failed_when: false
+  # Read-only query: run it even under --check, or the join task's
+  # when-clause reads an unregistered variable and fails the dry run.
+  check_mode: false
 
 - name: Join the tailnet with the auth key
   when:
