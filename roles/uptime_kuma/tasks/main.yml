@@ -139,10 +139,15 @@
   args:
     creates: /opt/uptime-kuma-reconcile/bin/python3
 
-- name: Install python-socketio into the venv # noqa: command-instead-of-module
+- name: Install the socket.io client into the venv # noqa: command-instead-of-module
+  # python-socketio needs requests for its transport layer and
+  # websocket-client for the websocket upgrade; without them the
+  # connect fails with a bare ConnectionError.
   ansible.builtin.command: >-
     /opt/uptime-kuma-reconcile/bin/pip install --quiet
     python-socketio=={{ uptime_kuma_socketio_version }}
+    requests=={{ uptime_kuma_requests_version }}
+    websocket-client=={{ uptime_kuma_websocket_version }}
   register: uptime_kuma_pip
   changed_when: "'Successfully installed' in uptime_kuma_pip.stdout"
 
