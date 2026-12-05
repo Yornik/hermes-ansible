@@ -1,0 +1,66 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: [
+    'config:recommended',
+  ],
+  baseBranchPatterns: [
+    'main',
+  ],
+  labels: [
+    'renovate',
+    'dependencies',
+  ],
+  packageRules: [
+    // Every bump waits for a person. The playbook runs by hand from WSL,
+    // so a merged bump changes git and not the box. The note says so on
+    // each pull request, at the point of action.
+    {
+      matchUpdateTypes: [
+        'patch',
+        'minor',
+        'major',
+      ],
+      automerge: false,
+      prBodyNotes: [
+        '> :information_source: **Manual apply required.** The playbook runs by hand. Merging this pull request changes git only. Pull `main` in WSL and re-run `ansible-playbook playbooks/site.yml` after the merge.',
+      ],
+    },
+    // The reconcile script talks the socket.io protocol of Kuma. A major
+    // can change an event name, and the timer would then fail loudly on
+    // the box while git stays green. Check the events before a merge.
+    {
+      matchPackageNames: [
+        'louislam/uptime-kuma',
+      ],
+      prBodyNotes: [
+        '> :warning: **Check the socket.io events.** A major can rename the events that `reconcile-kuma-monitors` calls. Read `server/routers/` of the new major and compare the event map in the script before merging.',
+      ],
+    },
+  ],
+  customManagers: [
+    // The Uptime Kuma image tag in the group vars.
+    {
+      customType: 'regex',
+      managerFilePatterns: [
+        '/inventory/group_vars/all\\.yml$/',
+      ],
+      matchStrings: [
+        'uptime_kuma_version: "(?<currentValue>[0-9.]+)"',
+      ],
+      depNameTemplate: 'louislam/uptime-kuma',
+      datasourceTemplate: 'docker',
+    },
+    // The python-socketio pin of the reconcile venv.
+    {
+      customType: 'regex',
+      managerFilePatterns: [
+        '/inventory/group_vars/all\\.yml$/',
+      ],
+      matchStrings: [
+        'uptime_kuma_socketio_version: "(?<currentValue>[0-9.]+)"',
+      ],
+      depNameTemplate: 'python-socketio',
+      datasourceTemplate: 'pypi',
+    },
+  ],
+}

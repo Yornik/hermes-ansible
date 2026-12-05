@@ -1,0 +1,132 @@
+---
+# Uptime Kuma watches the public domains of the cluster from outside
+# (gap G18 in sharkshere-gitops docs/tech/monitoring.md). The container
+# publishes one port on the tailscale interface only. The status page
+# stays unreachable from the public internet.
+# The role needs a joined tailnet. It fails loudly without one.
+- name: Read the tailscale address of this node
+  ansible.builtin.command: tailscale ip -4
+  register: uptime_kuma_ts_ip
+  changed_when: false
+  failed_when: uptime_kuma_ts_ip.stdout | length == 0
+  check_mode: false
+
+- name: Remember the tailscale address
+  ansible.builtin.set_fact:
+    uptime_kuma_bind_ip: "{{ uptime_kuma_ts_ip.stdout }}"
+
+- name: Check whether the Uptime Kuma image is present # noqa: command-instead-of-module
+  # ansible-core ships no docker module; the pull below runs only when
+  # this check reports the image absent.
+  ansible.builtin.command: docker image inspect louislam/uptime-kuma:{{ uptime_kuma_version }}
+  register: uptime_kuma_image_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Pull the Uptime Kuma image # noqa: command-instead-of-module
+  when: uptime_kuma_image_check.rc != 0
+  ansible.builtin.command: docker pull louislam/uptime-kuma:{{ uptime_kuma_version }}
+  changed_when: true
+
+- name: Create the data volume # noqa: command-instead-of-module
+  # `docker volume create` is a no-op when the volume exists.
+  ansible.builtin.command: docker volume create uptime-kuma
+  changed_when: false
+
+- name: Install the Uptime Kuma systemd unit
+  ansible.builtin.template:
+    src: uptime-kuma.service.j2
+    dest: /etc/systemd/system/uptime-kuma.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: uptime_kuma_unit
+  notify: Restart uptime-kuma
+
+- name: Enable and start Uptime Kuma
+  ansible.builtin.systemd:
+    name: uptime-kuma
+    state: started
+    enabled: true
+    daemon_reload: true
+
+# --- Declarative monitors ---
+# A timer reconciles the Kuma monitor list with the public domains of
+# the cluster. The script reads the live routes and the external-dns
+# Services with kubectl, then adds or removes only the monitors that
+# carry the tag of the script. Monitors made by hand stay untouched.
+- name: Install python3-venv for the reconcile client
+  ansible.builtin.apt:
+    name: python3-venv
+    state: present
+
+- name: Create the venv for the reconcile script
+  ansible.builtin.command: python3 -m venv /opt/uptime-kuma-reconcile
+  args:
+    creates: /opt/uptime-kuma-reconcile/bin/python3
+
+- name: Install python-socketio into the venv # noqa: command-instead-of-module
+  ansible.builtin.command: >-
+    /opt/uptime-kuma-reconcile/bin/pip install --quiet
+    python-socketio=={{ uptime_kuma_socketio_version }}
+  register: uptime_kuma_pip
+  changed_when: "'Successfully installed' in uptime_kuma_pip.stdout"
+
+- name: Check whether the reconcile credentials exist
+  ansible.builtin.stat:
+    path: /etc/uptime-kuma/reconcile.env
+  register: uptime_kuma_creds_check
+
+- name: Write the reconcile credentials once # noqa: no-free-form
+  when: not uptime_kuma_creds_check.stat.exists
+  ansible.builtin.shell: |
+    set -euo pipefail
+    install -d -m 700 -o root -g root /etc/uptime-kuma
+    pass=$(openssl rand -base64 24 | tr -dc 'a-zA-Z0-9' | head -c 28)
+    umask 077
+    {
+      echo "KUMA_USER=admin"
+      echo "KUMA_PASSWORD=$pass"
+    } > /etc/uptime-kuma/reconcile.env
+  changed_when: true
+  no_log: true
+
+- name: Install the reconcile script
+  ansible.builtin.template:
+    src: reconcile-kuma-monitors.py.j2
+    dest: /usr/local/sbin/reconcile-kuma-monitors
+    owner: root
+    group: root
+    mode: "0755"
+  register: uptime_kuma_reconcile_script
+
+- name: Install the reconcile service unit
+  ansible.builtin.template:
+    src: kuma-reconcile.service.j2
+    dest: /etc/systemd/system/kuma-reconcile.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: uptime_kuma_reconcile_service
+
+- name: Install the reconcile timer unit
+  ansible.builtin.template:
+    src: kuma-reconcile.timer.j2
+    dest: /etc/systemd/system/kuma-reconcile.timer
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable and start the reconcile timer
+  ansible.builtin.systemd:
+    name: kuma-reconcile.timer
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Run the reconcile script once
+  ansible.builtin.systemd:
+    name: kuma-reconcile.service
+    state: started
+    daemon_reload: true

@@ -1,0 +1,11 @@
+# Managed by hermes-ansible.
+[Unit]
+Description=Reconcile Uptime Kuma monitors with the public domains of the cluster
+After=docker.service uptime-kuma.service network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/uptime-kuma/reconcile.env
+Environment=KUMA_URL=http://127.0.0.1:{{ uptime_kuma_port }}
+Environment=KUBECTL_CONTEXT={{ uptime_kuma_kube_context }}
+ExecStart=/usr/local/sbin/reconcile-kuma-monitors

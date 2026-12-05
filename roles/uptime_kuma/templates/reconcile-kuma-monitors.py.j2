@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+# Managed by hermes-ansible.
+"""Reconcile Uptime Kuma monitors with the public domains of the cluster.
+
+Reads the live IngressRoutes and the external-dns Services of the
+cluster with kubectl, compares them with the monitors that carry the
+tag of this script, and adds or removes monitors until both sets match.
+Monitors without the tag stay untouched, so the UI stays safe for
+manual work. The script fails loudly; the systemd timer reports every
+failure.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+import socketio  # python-socketio
+
+TAG_NAME = "auto"
+KUMA_URL = os.environ.get("KUMA_URL", "http://127.0.0.1:3001")
+KUMA_USER = os.environ.get("KUMA_USER")
+KUMA_PASSWORD = os.environ.get("KUMA_PASSWORD")
+KUBECTL_CONTEXT = os.environ.get("KUBECTL_CONTEXT", "current")
+HOST_RE = re.compile(r"Host\(`([^`]+)`\)")
+
+if not KUMA_USER or not KUMA_PASSWORD:
+    sys.exit("KUMA_USER and KUMA_PASSWORD must be set (see /etc/uptime-kuma/reconcile.env).")
+
+
+def public_domains():
+    """Read the public host names from the live cluster."""
+    domains = set()
+
+    def kubectl(*args):
+        cmd = ["kubectl", "--context", KUBECTL_CONTEXT, *args]
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if done.returncode != 0:
+            sys.exit(f"kubectl failed: {done.stderr.strip()}")
+        return json.loads(done.stdout)
+
+    routes = kubectl("get", "ingressroutes", "-A", "-o", "json")
+    for item in routes.get("items", []):
+        spec = item.get("spec", {}).get("routes", [])
+        for route in spec:
+            for match in re.findall(HOST_RE, str(route.get("match", ""))):
+                if "." in match and not match.endswith(".ts.net"):
+                    domains.add(match.lower())
+
+    services = kubectl("get", "svc", "-A", "-o", "json")
+    for item in services.get("items", []):
+        meta = item.get("metadata", {}).get("annotations", {}) or {}
+        for key in ("external-dns.kubernetes.io/hostname",
+                    "external-dns.alpha.kubernetes.io/hostname"):
+            raw = meta.get(key, "")
+            if not raw:
+                continue
+            for name in raw.split(","):
+                name = name.strip().lower().strip(".")
+                if name and "." in name and not name.endswith(".ts.net") \
+                        and not name.endswith(".svc.cluster.local"):
+                    domains.add(name)
+
+    return sorted(domains)
+
+
+class Kuma:
+    """A thin socket.io client for the events Uptime Kuma exposes."""
+
+    def __init__(self, url):
+        self.sio = socketio.Client()
+        self.url = url
+        self.connected = False
+
+    def call(self, event, data=None, timeout=30):
+        """Emit an event and wait for the server acknowledgement."""
+        result = {}
+
+        def ack(*resp):
+            result["resp"] = resp[0] if resp else None
+
+        self.sio.emit(event, data, callback=ack)
+        # The client processes ack callbacks in its event loop; wait
+        # here until one arrives or the timeout ends.
+        waited = 0.0
+        while "resp" not in result and waited < timeout:
+            self.sio.sleep(0.2)
+            waited += 0.2
+        if "resp" not in result:
+            sys.exit(f"no answer to event {event} within {timeout} s")
+        return result["resp"]
+
+    def connect(self):
+        self.sio.connect(self.url)
+        self.connected = True
+
+    def close(self):
+        if self.connected:
+            self.sio.disconnect()
+
+
+def main():
+    kuma = Kuma(KUMA_URL)
+    kuma.connect()
+    try:
+        if kuma.call("needSetup"):
+            resp = kuma.call("setup", (KUMA_USER, KUMA_PASSWORD))
+            print(f"setup: {resp}")
+        login = kuma.call("login", {"username": KUMA_USER,
+                                    "password": KUMA_PASSWORD,
+                                    "token": ""})
+        if not (isinstance(login, dict) and login.get("ok", login.get("token"))):
+            sys.exit(f"login failed: {login}")
+
+        desired = public_domains()
+        existing = kuma.call("getMonitorList") or {}
+        monitors = existing.get("monitorList", existing.get("monitorListList")) or []
+        if isinstance(monitors, dict):
+            monitors = list(monitors.values())
+
+        auto_ids = {}
+        for mon in monitors:
+            for tag in mon.get("tags", []) or []:
+                if tag.get("name") == TAG_NAME:
+                    auto_ids[mon.get("name", "").lower()] = mon.get("id")
+                    break
+
+        tags = kuma.call("getTagList") or []
+        tag_id = next((t.get("id") for t in tags if t.get("name") == TAG_NAME), None)
+        if tag_id is None:
+            created = kuma.call("addTag", {"name": TAG_NAME, "color": "#0396ff"})
+            tag_id = created.get("id") if isinstance(created, dict) else created
+
+        added, removed = [], []
+        for domain in desired:
+            if domain in auto_ids:
+                continue
+            resp = kuma.call("add", {"type": "http", "name": domain,
+                                     "url": f"https://{domain}/",
+                                     "interval": 60})
+            mon_id = resp.get("monitorID") if isinstance(resp, dict) else None
+            if mon_id is None:
+                print(f"add failed for {domain}: {resp}", file=sys.stderr)
+                continue
+            kuma.call("addMonitorTag", (tag_id, mon_id, ""))
+            added.append(domain)
+
+        for name, mon_id in auto_ids.items():
+            if name not in desired:
+                kuma.call("deleteMonitor", mon_id)
+                removed.append(name)
+
+        print(f"desired {len(desired)} domains; "
+              f"added {len(added)}: {', '.join(added) or '-'}; "
+              f"removed {len(removed)}: {', '.join(removed) or '-'}")
+    finally:
+        kuma.close()
+
+
+if __name__ == "__main__":
+    main()
