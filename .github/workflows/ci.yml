@@ -1,3 +1,4 @@
+---
 # Continuous integration. `ci-ok` at the bottom is the single required
 # status check: it passes only when every other job succeeded or was
 # skipped, so jobs can be added here without touching branch protection.

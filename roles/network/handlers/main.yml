@@ -1,0 +1,26 @@
+---
+# This chain runs in order, and only when the netplan file changed.
+- name: Validate the netplan file
+  ansible.builtin.command: netplan generate
+  changed_when: false
+
+- name: Apply the netplan file
+  ansible.builtin.command: netplan apply
+  changed_when: true
+
+- name: Wait for SSH to come back
+  ansible.builtin.wait_for_connection:
+    delay: 3
+    timeout: 60
+
+- name: Verify the IPv4 default route
+  ansible.builtin.command: ip route show default
+  register: network_route_check
+  changed_when: false
+  failed_when: ipv4_gateway not in network_route_check.stdout
+
+- name: Verify egress
+  ansible.builtin.command: ping -c2 -W4 1.1.1.1
+  register: network_ping_check
+  changed_when: false
+  failed_when: "'0% packet loss' not in network_ping_check.stdout"

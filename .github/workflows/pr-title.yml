@@ -1,3 +1,4 @@
+---
 # PRs are squash-merged, so the squash commit on main takes the PR title.
 # This check keeps every PR title a Conventional Commit; make
 # `conventional-title` a required status check.

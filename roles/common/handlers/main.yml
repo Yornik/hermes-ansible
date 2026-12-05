@@ -1,6 +1,7 @@
 ---
 - name: Recreate zram swap
   ansible.builtin.shell: |
+    set -o pipefail -e
     swapoff /dev/zram0 2>/dev/null || true
     zramctl -r /dev/zram0 2>/dev/null || true
     systemctl restart zramswap
