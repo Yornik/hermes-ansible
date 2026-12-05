@@ -43,7 +43,8 @@
   # curl pipes the key into gpg; get_url cannot dearmor a key.
   ansible.builtin.shell: |
     set -o pipefail -e
-    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+      | gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
     chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg
   args:
     creates: /usr/share/keyrings/caddy-stable-archive-keyring.gpg
