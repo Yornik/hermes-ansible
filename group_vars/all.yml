@@ -21,9 +21,11 @@ nameservers:
 hermes_user: yornik
 hermes_dashboard_port: 9119
 
-# Tailscale. Set tailscale_authkey through a vault file (see README, Secrets).
-# An empty key skips the join; do it by hand: sudo tailscale up --ssh --hostname=hermes
+# Tailscale. The auth key comes from the TAILSCALE_AUTHKEY environment
+# variable, or from a vault file that sets tailscale_authkey (README, Secrets).
+# No key at all skips the join; do it by hand:
+#   sudo tailscale up --ssh --hostname=hermes
 # Claiming "hermes" needs the old node removed from the tailnet first, or
 # Tailscale renames this node to hermes-1.
 tailscale_hostname: hermes
-tailscale_authkey: ""
+tailscale_authkey: "{{ lookup('ansible.builtin.env', 'TAILSCALE_AUTHKEY') }}"
