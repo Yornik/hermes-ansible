@@ -18,6 +18,29 @@ import sys
 import socketio  # python-socketio
 
 TAG_NAME = "auto"
+# Hosts that are not public sites at their root path. The reconciler
+# skips them; each entry carries its reason. For a host that needs a
+# path or an expected code, make a monitor by hand and leave the auto
+# tag off it: the reconciler never touches such a monitor.
+EXCLUDED_DOMAINS = {
+    # Webhook-only route: the root answers 404 by design.
+    "argocd.fedishark.eu",
+    # The Hermes host itself: port 443 answers nothing by design.
+    "hermes.finfra.party",
+    # A Tailscale jump host: SSH, not a web site.
+    "jump.fedishark.eu",
+    # An internal collector: no public listener.
+    "nas-collector.fedishark.eu",
+    # Stale DNS record: no public listener answers on any path.
+    "media.finfra.party",
+}
+
+# Hosts whose public surface is not their root path. The value is the
+# URL the monitor probes.
+OVERRIDES = {
+    # The signalling stack exposes a health point only.
+    "rtc.finfra.party": "https://rtc.finfra.party/healthz",
+}
 KUMA_URL = os.environ.get("KUMA_URL", "http://127.0.0.1:3001")
 KUMA_USER = os.environ.get("KUMA_USER")
 KUMA_PASSWORD = os.environ.get("KUMA_PASSWORD")
@@ -61,7 +84,7 @@ def public_domains():
                         and not name.endswith(".svc.cluster.local"):
                     domains.add(name)
 
-    return sorted(domains)
+    return sorted(d for d in domains if d not in EXCLUDED_DOMAINS)
 
 
 class Kuma:
@@ -71,6 +94,13 @@ class Kuma:
         self.sio = socketio.Client()
         self.url = url
         self.connected = False
+        self.monitor_list = None
+        # Kuma pushes the monitor list as an event after the login; the
+        # getMonitorList acknowledgement carries no data.
+        self.sio.on("monitorList", self._on_monitor_list)
+
+    def _on_monitor_list(self, data):
+        self.monitor_list = data
 
     def call(self, event, data=None, timeout=30):
         """Emit an event and wait for the server acknowledgement."""
@@ -113,16 +143,37 @@ def main():
             sys.exit(f"login failed: {login}")
 
         desired = public_domains()
-        existing = kuma.call("getMonitorList") or {}
-        monitors = existing.get("monitorList", existing.get("monitorListList")) or []
-        if isinstance(monitors, dict):
-            monitors = list(monitors.values())
+        # The server pushes the list; wait for it after the login.
+        waited = 0.0
+        while kuma.monitor_list is None and waited < 10:
+            kuma.sio.sleep(0.2)
+            waited += 0.2
+        if kuma.monitor_list is None:
+            sys.exit("the server pushed no monitor list within 10 s")
+        monitors = list((kuma.monitor_list or {}).values())
+
+        # Heal duplicates: keep the newest monitor of each name.
+        by_name = {}
+        for mon in monitors:
+            by_name.setdefault(mon.get("name", "").lower(), []).append(mon)
+        deduped = 0
+        for name, group in by_name.items():
+            if len(group) < 2:
+                continue
+            keep = max(group, key=lambda m: m.get("id") or 0)
+            for mon in group:
+                if mon is not keep:
+                    kuma.call("deleteMonitor", mon.get("id"))
+                    deduped += 1
+        if deduped:
+            print(f"deduped {deduped} monitors")
 
         auto_ids = {}
         for mon in monitors:
             for tag in mon.get("tags", []) or []:
                 if tag.get("name") == TAG_NAME:
-                    auto_ids[mon.get("name", "").lower()] = mon.get("id")
+                    auto_ids[mon.get("name", "").lower()] = {
+                        "id": mon.get("id"), "url": mon.get("url")}
                     break
 
         tags = (kuma.call("getTags") or {}).get("tags", [])
@@ -133,11 +184,15 @@ def main():
 
         added, removed = [], []
         for domain in desired:
+            url = OVERRIDES.get(domain, f"https://{domain}/")
             if domain in auto_ids:
-                continue
+                if auto_ids[domain]["url"] == url:
+                    continue
+                # The desired URL moved: replace the monitor.
+                kuma.call("deleteMonitor", auto_ids[domain]["id"])
             resp = kuma.call("add", {
                 "type": "http", "name": domain,
-                "url": f"https://{domain}/",
+                "url": url,
                 "interval": 60, "retryInterval": 60,
                 "resendInterval": 0, "maxretries": 1,
                 "notificationIDList": [],
@@ -152,9 +207,9 @@ def main():
             kuma.call("addMonitorTag", (tag_id, mon_id, ""))
             added.append(domain)
 
-        for name, mon_id in auto_ids.items():
+        for name, mon in auto_ids.items():
             if name not in desired:
-                kuma.call("deleteMonitor", mon_id)
+                kuma.call("deleteMonitor", mon["id"])
                 removed.append(name)
 
         print(f"desired {len(desired)} domains; "
