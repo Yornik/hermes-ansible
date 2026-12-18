@@ -1,0 +1,14 @@
+// Managed by hermes-ansible. Enable non-security Ubuntu updates, third-party
+// system repos (Docker, Tailscale, Kubernetes), and package cleanup alongside
+// the default security origins in 50unattended-upgrades.
+Unattended-Upgrade::Allowed-Origins {
+	"${distro_id}:${distro_codename}-updates";
+	"Docker:${distro_codename}";
+};
+Unattended-Upgrade::Origins-Pattern {
+	"origin=Tailscale,codename=${distro_codename}";
+	"origin=obs://build.opensuse.org/isv:kubernetes:core:stable:*,codename=deb";
+};
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-New-Unused-Dependencies "true";
+APT::Periodic::AutocleanInterval "7";
