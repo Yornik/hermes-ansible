@@ -34,9 +34,9 @@
   notify: Recreate zram swap
 
 # unattended-upgrades ships enabled and installs security updates daily, but
-# Ubuntu leaves -updates off and Automatic-Reboot false. Enable -updates,
-# unused-package cleanup, and automatic 04:30 UTC reboots for this box.
-- name: Enable unattended Ubuntu updates and cleanup
+# Ubuntu leaves -updates and third-party repos off. Enable -updates, Docker,
+# Tailscale, Kubernetes, cleanup, and automatic 04:30 UTC reboots.
+- name: Enable unattended system and third-party updates
   ansible.builtin.copy:
     src: 55unattended-upgrades-updates
     dest: /etc/apt/apt.conf.d/55unattended-upgrades-updates
