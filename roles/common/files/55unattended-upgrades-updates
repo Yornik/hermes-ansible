@@ -1,0 +1,8 @@
+// Managed by hermes-ansible. Enable non-security Ubuntu updates and cleanup
+// alongside the default security origins in 50unattended-upgrades.
+Unattended-Upgrade::Allowed-Origins {
+	"${distro_id}:${distro_codename}-updates";
+};
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-New-Unused-Dependencies "true";
+APT::Periodic::AutocleanInterval "7";
