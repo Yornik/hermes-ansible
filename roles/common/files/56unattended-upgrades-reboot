@@ -1,5 +1,7 @@
 // Managed by hermes-ansible. Reboot when an unattended upgrade requires it
 // (kernels especially). See also: /var/run/reboot-required.
+// 04:03 UTC keeps reboots clear of 15-minute Hermes cron slots (:00/:15/:30/:45)
+// and clear of hermes-autoupgrade (06:33 Europe/Amsterdam, CET and CEST).
 Unattended-Upgrade::Automatic-Reboot "true";
 Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
-Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+Unattended-Upgrade::Automatic-Reboot-Time "04:03";

@@ -35,7 +35,7 @@
 
 # unattended-upgrades ships enabled and installs security updates daily, but
 # Ubuntu leaves -updates and third-party repos off. Enable -updates, Docker,
-# Tailscale, Kubernetes, cleanup, and automatic 04:30 UTC reboots.
+# Tailscale, Kubernetes, cleanup, and automatic 04:03 UTC reboots.
 - name: Enable unattended system and third-party updates
   ansible.builtin.copy:
     src: 55unattended-upgrades-updates
