@@ -33,9 +33,40 @@
     line: PERCENT=50
   notify: Recreate zram swap
 
+# Google Cloud CLI from the official apt repository. Used for GCP inspection
+# and troubleshooting on this host.
+- name: Add the Google Cloud apt repository key # noqa: command-instead-of-module
+  # curl pipes the key into gpg; get_url cannot dearmor a key.
+  ansible.builtin.shell: |
+    set -o pipefail -e
+    curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
+      | gpg --batch --yes --dearmor -o /usr/share/keyrings/cloud.google.gpg
+    chmod o+r /usr/share/keyrings/cloud.google.gpg
+  args:
+    creates: /usr/share/keyrings/cloud.google.gpg
+
+- name: Add the Google Cloud apt repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [arch=amd64
+      signed-by=/usr/share/keyrings/cloud.google.gpg]
+      https://packages.cloud.google.com/apt
+      cloud-sdk main
+    filename: google-cloud-sdk
+    state: present
+
+- name: Install Google Cloud CLI
+  ansible.builtin.apt:
+    name: google-cloud-cli
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
 # unattended-upgrades ships enabled and installs security updates daily, but
 # Ubuntu leaves -updates and third-party repos off. Enable -updates, Docker,
-# Tailscale, Kubernetes, cleanup, and automatic 04:03 UTC reboots.
+# Google Cloud CLI, Tailscale, Kubernetes, cleanup, and automatic 04:03 UTC
+# reboots.
 - name: Enable unattended system and third-party updates
   ansible.builtin.copy:
     src: 55unattended-upgrades-updates
