@@ -40,11 +40,11 @@ Configuration is a different story. Every manual step from the netcup install no
 
 | Role | What it does |
 |---|---|
-| `common` | Base packages, zram swap, unattended-upgrades auto-reboot policy |
+| `common` | Base packages, Google Cloud CLI, zram swap, unattended-upgrades auto-reboot policy |
 | `network` | Static netplan for the box, validated, applied and ping-verified |
 | `ssh_hardening` | Password and keyboard-interactive login off; pubkey only |
 | `tailscale` | Official apt repo, package, optional join with an auth key |
-| `hermes` | Hermes install, gateway user service, linger, dashboard, tailscale serve |
+| `hermes` | Hermes install, Antigravity CLI (`agy`), gateway user service, linger, dashboard, tailscale serve |
 | `docker` | Docker Engine from the official repository |
 | `uptime_kuma` | Uptime Kuma container on loopback; the kuma tailscale identity serves it over TLS |
 

@@ -22,6 +22,24 @@
     rm -f /tmp/hermes-install.sh
   changed_when: true
 
+# Google Antigravity CLI (agy) under ~/.local/bin. It self-updates during
+# regular runs; auth is interactive OAuth done by the user.
+- name: Check whether Antigravity CLI (agy) is already installed
+  ansible.builtin.stat:
+    path: "/home/{{ hermes_user }}/.local/bin/agy"
+  register: hermes_agy_binary_check
+
+- name: Install Antigravity CLI (agy) # noqa: command-instead-of-module
+  # curl is the right tool here: the task downloads and runs the official installer.
+  when: not hermes_agy_binary_check.stat.exists
+  ansible.builtin.shell: |
+    set -o pipefail -e
+    curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/agy-install.sh
+    chmod 755 /tmp/agy-install.sh
+    sudo -u {{ hermes_user }} -H bash /tmp/agy-install.sh
+    rm -f /tmp/agy-install.sh
+  changed_when: true
+
 # --- Gateway user service ---
 # The unit on disk means the work is done: skip the install entirely.
 # The CLI completes its already-installed path in seconds over a plain
