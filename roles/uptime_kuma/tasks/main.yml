@@ -208,3 +208,64 @@
     name: kuma-reconcile.service
     state: started
     daemon_reload: true
+
+# --- Metrics exporter ---
+# The exporter reads Kuma's /metrics endpoint on loopback and serves it
+# as plain HTTP on the tailnet address so Prometheus can scrape through
+# the tailscale operator egress proxy without TLS/SNI errors.
+- name: Check whether the uptime-kuma-exporter image is present # noqa: command-instead-of-module
+  # ansible-core ships no docker module; the pull below runs only when
+  # this check reports the image absent.
+  ansible.builtin.command: >-
+    docker image inspect
+    ghcr.io/yornik/uptime-kuma-exporter:{{ uptime_kuma_exporter_version }}
+  register: uptime_kuma_exporter_image_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Pull the uptime-kuma-exporter image # noqa: command-instead-of-module
+  when: uptime_kuma_exporter_image_check.rc != 0
+  ansible.builtin.command: >-
+    docker pull
+    ghcr.io/yornik/uptime-kuma-exporter:{{ uptime_kuma_exporter_version }}
+  changed_when: true
+
+- name: Ensure the uptime-kuma config directory exists
+  ansible.builtin.file:
+    path: /etc/uptime-kuma
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Check whether the exporter config file exists
+  ansible.builtin.stat:
+    path: /etc/uptime-kuma/exporter.env
+  register: uptime_kuma_exporter_env
+
+- name: Report a missing exporter config file
+  when: not uptime_kuma_exporter_env.stat.exists
+  ansible.builtin.debug:
+    msg: >-
+      /etc/uptime-kuma/exporter.env does not exist. Create it (mode 0600,
+      root:root) with UKE_KUMA_URL=http://127.0.0.1:{{ uptime_kuma_port }},
+      UKE_LISTEN_ADDR={{ uptime_kuma_ts_ip.stdout }}:{{ uptime_kuma_exporter_port }},
+      and UKE_KUMA_API_KEY=<key from Kuma Settings -> API Keys>, then re-run.
+
+- name: Install the uptime-kuma-exporter systemd unit
+  ansible.builtin.template:
+    src: uptime-kuma-exporter.service.j2
+    dest: /etc/systemd/system/uptime-kuma-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart uptime-kuma-exporter
+
+- name: Enable and start uptime-kuma-exporter
+  when: uptime_kuma_exporter_env.stat.exists
+  ansible.builtin.systemd:
+    name: uptime-kuma-exporter
+    state: started
+    enabled: true
+    daemon_reload: true

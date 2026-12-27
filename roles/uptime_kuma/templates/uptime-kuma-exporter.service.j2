@@ -1,0 +1,23 @@
+# Managed by hermes-ansible.
+[Unit]
+Description=Uptime Kuma Prometheus exporter (tailnet only)
+Documentation=https://github.com/Yornik/uptime-kuma-exporter
+Requires=docker.service uptime-kuma.service
+After=docker.service uptime-kuma.service network-online.target
+
+[Service]
+# The leading dash keeps a stale container from failing the start.
+ExecStartPre=-/usr/bin/docker rm -f uptime-kuma-exporter
+# Host network lets the exporter read Uptime Kuma on loopback and bind
+# the host tailnet address directly, with no TLS or SNI mismatch.
+ExecStart=/usr/bin/docker run --name uptime-kuma-exporter \
+  --network host \
+  --stop-signal=SIGINT \
+  --env-file /etc/uptime-kuma/exporter.env \
+  ghcr.io/yornik/uptime-kuma-exporter:{{ uptime_kuma_exporter_version }}
+ExecStop=/usr/bin/docker stop uptime-kuma-exporter
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
