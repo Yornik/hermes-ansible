@@ -50,6 +50,18 @@
       depNameTemplate: 'louislam/uptime-kuma',
       datasourceTemplate: 'docker',
     },
+    // The uptime-kuma-exporter GHCR image tag in the group vars.
+    {
+      customType: 'regex',
+      managerFilePatterns: [
+        '/inventory/group_vars/all\\.yml$/',
+      ],
+      matchStrings: [
+        'uptime_kuma_exporter_version: "(?<currentValue>v[0-9.]+)"',
+      ],
+      depNameTemplate: 'ghcr.io/yornik/uptime-kuma-exporter',
+      datasourceTemplate: 'docker',
+    },
     // The python-socketio pin of the reconcile venv.
     {
       customType: 'regex',
