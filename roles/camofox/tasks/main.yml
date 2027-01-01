@@ -1,0 +1,127 @@
+---
+# Camofox runs the anti-detect headless browser server for the Hermes camofox
+# plugin. The container binds loopback only (127.0.0.1:9377) with no public
+# port. Telemetry and daily heartbeats are disabled in /etc/camofox/env.
+- name: Check whether the Camofox image is present # noqa: command-instead-of-module
+  # ansible-core ships no docker module; pull only when absent.
+  ansible.builtin.command: docker image inspect ghcr.io/jo-inc/camofox-browser:{{ camofox_browser_version }}
+  register: camofox_image_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Pull the Camofox image # noqa: command-instead-of-module
+  when: camofox_image_check.rc != 0
+  ansible.builtin.command: docker pull ghcr.io/jo-inc/camofox-browser:{{ camofox_browser_version }}
+  changed_when: true
+
+- name: Create the Camofox data volume # noqa: command-instead-of-module
+  # Docker copies /home/camofox/.camofox ownership (uid 1000, gid 0) on first mount.
+  ansible.builtin.command: docker volume create camofox-data
+  changed_when: false
+
+- name: Create /etc/camofox directory
+  ansible.builtin.file:
+    path: /etc/camofox
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Check whether /etc/camofox/env exists
+  ansible.builtin.stat:
+    path: /etc/camofox/env
+  register: camofox_env_check
+
+- name: Generate /etc/camofox/env when missing
+  when: not camofox_env_check.stat.exists
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    key="$(openssl rand -hex 32)"
+    {
+      echo "CAMOFOX_PORT={{ camofox_port }}"
+      echo "CAMOFOX_API_KEY=$key"
+      echo "CAMOFOX_CRASH_REPORT_ENABLED=false"
+    } > /etc/camofox/env
+  args:
+    executable: /bin/bash
+  changed_when: true
+  no_log: true
+
+- name: Ensure /etc/camofox/env permissions
+  when: camofox_env_check.stat.exists
+  ansible.builtin.file:
+    path: /etc/camofox/env
+    state: file
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Read CAMOFOX_API_KEY from /etc/camofox/env
+  ansible.builtin.shell: |
+    set -euo pipefail
+    sed -n 's/^CAMOFOX_API_KEY=//p' /etc/camofox/env
+  args:
+    executable: /bin/bash
+  register: camofox_api_key
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Ensure the Hermes config directory exists
+  ansible.builtin.file:
+    path: "/home/{{ hermes_user }}/.hermes"
+    state: directory
+    owner: "{{ hermes_user }}"
+    group: "{{ hermes_user }}"
+    mode: "0700"
+
+- name: Set CAMOFOX_URL in Hermes .env
+  ansible.builtin.lineinfile:
+    path: "/home/{{ hermes_user }}/.hermes/.env"
+    regexp: "^CAMOFOX_URL="
+    line: "CAMOFOX_URL=http://127.0.0.1:{{ camofox_port }}"
+    create: true
+    owner: "{{ hermes_user }}"
+    group: "{{ hermes_user }}"
+    mode: "0600"
+
+- name: Set CAMOFOX_API_KEY in Hermes .env
+  when: camofox_api_key.stdout | length > 0
+  ansible.builtin.lineinfile:
+    path: "/home/{{ hermes_user }}/.hermes/.env"
+    regexp: "^CAMOFOX_API_KEY="
+    line: "CAMOFOX_API_KEY={{ camofox_api_key.stdout }}"
+    create: true
+    owner: "{{ hermes_user }}"
+    group: "{{ hermes_user }}"
+    mode: "0600"
+  no_log: true
+
+- name: Install the Camofox systemd unit
+  ansible.builtin.template:
+    src: camofox.service.j2
+    dest: /etc/systemd/system/camofox.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart camofox
+
+- name: Enable and start Camofox
+  ansible.builtin.systemd:
+    name: camofox
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Wait for Camofox health endpoint
+  when: not ansible_check_mode
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ camofox_port }}/health"
+    status_code: 200
+  register: camofox_health
+  retries: 15
+  delay: 2
+  until: camofox_health.status == 200

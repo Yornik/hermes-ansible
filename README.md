@@ -35,6 +35,7 @@ Configuration is a different story. Every manual step from the netcup install no
 | **Hermes Agent + gateway service** | Official installer, non-interactive, for the configured user. The gateway runs as a systemd user service with lingering enabled, so it survives reboots and logouts. |
 | **Dashboard on your tailnet** | `tailscale serve` publishes the built-in web dashboard on the node's `ts.net` name over HTTPS, behind the Hermes login. Tailscale terminates TLS and renews the certificate by itself. No reverse proxy runs on the box, and no public inbound port opens. |
 | **Uptime Kuma on your tailnet** | Docker runs the status page on loopback only, and `uptime-kuma-exporter` exposes its metrics on the tailnet over plain HTTP with config in `/etc/uptime-kuma/exporter.env`. A second tailscale identity serves the UI at `https://kuma.hedgehog-wage.ts.net`. Tailscale terminates TLS and renews the certificate by itself. It watches the public domains of the cluster from outside the cluster. |
+| **Camofox browser on loopback** | Docker runs `ghcr.io/jo-inc/camofox-browser` on `127.0.0.1:9377` only, with a generated `CAMOFOX_API_KEY` in `/etc/camofox/env` mirrored to `~/.hermes/.env` and telemetry disabled. |
 
 ## Roles
 
@@ -47,6 +48,7 @@ Configuration is a different story. Every manual step from the netcup install no
 | `hermes` | Hermes install, Antigravity CLI (`agy`), gateway user service, linger, dashboard, tailscale serve |
 | `docker` | Docker Engine from the official repository |
 | `uptime_kuma` | Uptime Kuma container on loopback, its `uptime-kuma-exporter` container on the tailnet, and the kuma tailscale identity serving the UI over TLS |
+| `camofox` | Camofox headless browser container on loopback, generated API key in `/etc/camofox/env`, and `CAMOFOX_URL` / `CAMOFOX_API_KEY` wired into Hermes `.env` |
 
 ## Prerequisites
 

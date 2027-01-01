@@ -74,5 +74,17 @@
       depNameTemplate: 'python-socketio',
       datasourceTemplate: 'pypi',
     },
+    // The Camofox browser GHCR image tag in the group vars.
+    {
+      customType: 'regex',
+      managerFilePatterns: [
+        '/inventory/group_vars/all\\.yml$/',
+      ],
+      matchStrings: [
+        'camofox_browser_version: "(?<currentValue>[0-9.]+)"',
+      ],
+      depNameTemplate: 'ghcr.io/jo-inc/camofox-browser',
+      datasourceTemplate: 'docker',
+    },
   ],
 }

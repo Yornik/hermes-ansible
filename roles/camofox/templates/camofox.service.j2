@@ -1,0 +1,26 @@
+# Managed by hermes-ansible.
+[Unit]
+Description=Camofox headless browser server (loopback only)
+Documentation=https://github.com/jo-inc/camofox-browser
+Requires=docker.service
+After=docker.service network-online.target
+
+[Service]
+# The leading dash keeps a stale container from failing the start.
+ExecStartPre=-/usr/bin/docker rm -f camofox
+ExecStart=/usr/bin/docker run --name camofox \
+  -p 127.0.0.1:{{ camofox_port }}:{{ camofox_port }} \
+  --shm-size={{ camofox_shm_size }} \
+  --memory={{ camofox_memory_limit }} \
+  --pids-limit={{ camofox_pids_limit }} \
+  --security-opt no-new-privileges \
+  --env-file /etc/camofox/env \
+  -e MAX_OLD_SPACE_SIZE={{ camofox_max_old_space_size }} \
+  -v camofox-data:/home/camofox/.camofox \
+  ghcr.io/jo-inc/camofox-browser:{{ camofox_browser_version }}
+ExecStop=/usr/bin/docker stop camofox
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
