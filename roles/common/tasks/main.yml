@@ -10,6 +10,7 @@
       - gnupg
       - jq
       - libatomic1
+      - libimage-exiftool-perl
       - openssl
       - tar
       - zram-tools
