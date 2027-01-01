@@ -46,3 +46,12 @@ uptime_kuma_kube_context: sharkshere-persistent
 # serves https://kuma.hedgehog-wage.ts.net. The join needs its own auth
 # key, or run the up command by hand on the box.
 tailscale_kuma_authkey: "{{ lookup('ansible.builtin.env', 'TAILSCALE_KUMA_AUTHKEY') }}"
+
+# Camofox: anti-detect headless browser server for the Hermes camofox plugin.
+# The version is pinned. Bump it on purpose.
+camofox_browser_version: "1.21.0"
+camofox_port: 9377
+camofox_shm_size: "2g"
+camofox_memory_limit: "2g"
+camofox_pids_limit: 1024
+camofox_max_old_space_size: 256

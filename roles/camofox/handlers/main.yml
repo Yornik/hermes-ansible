@@ -1,0 +1,6 @@
+---
+- name: Restart camofox
+  ansible.builtin.systemd:
+    name: camofox
+    state: restarted
+    daemon_reload: true
